@@ -1,0 +1,121 @@
+services:
+  book-db:
+    image: postgres:16-alpine
+    container_name: book-db
+    environment:
+      POSTGRES_DB: book_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d book_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - library-network
+
+  user-db:
+    image: postgres:16-alpine
+    container_name: user-db
+    environment:
+      POSTGRES_DB: user_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d user_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - library-network
+
+  borrow-db:
+    image: postgres:16-alpine
+    container_name: borrow-db
+    environment:
+      POSTGRES_DB: borrow_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d borrow_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - library-network
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@library.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - book-db
+      - user-db
+      - borrow-db
+    networks:
+      - library-network
+
+  book-service:
+    build: ./book-service
+    container_name: book-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://book-db:5432/book_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    depends_on:
+      book-db:
+        condition: service_healthy
+    networks:
+      - library-network
+
+  user-service:
+    build: ./user-service
+    container_name: user-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/user_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    depends_on:
+      user-db:
+        condition: service_healthy
+    networks:
+      - library-network
+
+  borrow-service:
+    build: ./borrow-service
+    container_name: borrow-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://borrow-db:5432/borrow_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SERVICES_BOOK_URL: http://book-service:8081
+      SERVICES_USER_URL: http://user-service:8082
+    depends_on:
+      borrow-db:
+        condition: service_healthy
+      book-service:
+        condition: service_started
+      user-service:
+        condition: service_started
+    networks:
+      - library-network
+
+networks:
+  library-network:
+    driver: bridge
